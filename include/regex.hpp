@@ -1,6 +1,5 @@
 #pragma once
 
-#include <string.h>
 #include <vector>
 #include <stdint.h>
 #include <algorithm>
@@ -154,11 +153,12 @@ enum Opcodes : int32_t {
 class State {
   State* outs[2];
 
-  int32_t op;
-  uint32_t idx;
+  const int32_t op;
+  const uint32_t idx;
 
+  friend class Regex;
 public:
-  State(int32_t opcode, State* out1 = nullptr, State* out2 = nullptr) : op(opcode), idx(0) {
+  State(int32_t opcode, uint32_t i, State* out1 = nullptr, State* out2 = nullptr) : op(opcode), idx(i) {
     outs[0] = out1;
     outs[1] = out2;
   }
@@ -167,26 +167,35 @@ public:
   bool Match(int32_t t) const { return Op() == OP_DOT ? true : Op() == t; }
 
   uint32_t Idx() const { return idx; }
-  void SetIdx(uint32_t i) { idx = i; }
 
   State** out1p() { return &outs[0]; }
   State** out2p() { return &outs[1]; }
 
-  State* out1() { return outs[0]; }
-  State* out2() { return outs[1]; }
+  State* out1() const { return outs[0]; }
+  State* out2() const { return outs[1]; }
 
-  void Dump(std::ostream& os);
+  void Dump(std::ostream& os) const;
 };
 
 class Regex {
-  State* start;
+  State* const start;
+  std::size_t size;
+  std::vector<State*> rpo;
 
+  uint32_t RpoIdx(const State* s) const { return Size() - s->Idx() - 1; }
+  void Walk(State* s, std::vector<State*>& mark);
 public:
 
   State* Start() const { return start; }
-  Regex(State* s) : start(s) {}
+  Regex(State* s, std::size_t sz) : start(s), size(sz), rpo(sz, nullptr) {
+    Walk(s, rpo);
+  }
+  ~Regex();
 
   bool IsValid() const { return start != nullptr; }
+  std::size_t Size() const { return size; }
+
+  void Dump(std::ostream& os) const;
 };
 
 
@@ -204,7 +213,8 @@ protected:
   uint32_t curIdx;
 
 
-  Regex regex;
+  Regex& regex;
+  std::vector<uint32_t> stepSet;
 
   void AddState(StateList* l, State* s);
 
@@ -216,10 +226,14 @@ protected:
 
   void Swap();
 
+  bool CheckStep(const State* s) const { return stepSet[s->Idx()] == curIdx; }
+  void MarkStep(const State* s) { stepSet[s->Idx()] = curIdx; }
 
 public:
 
-  Matcher(Regex re) : regex(re), current(nullptr), next(nullptr), curIdx(0) {}
+  Matcher(Regex& re) : regex(re), current(nullptr), next(nullptr), curIdx(0) {
+    stepSet.resize(regex.Size(), curIdx);
+  }
   virtual ~Matcher() {}
 
   virtual bool Match(const std::string& str);
@@ -245,9 +259,7 @@ class DFAMatcher : public Matcher {
 
 public:
 
-  DFAMatcher(Regex re) : Matcher(re), dstart(nullptr) {
-    curIdx += 0xffffff;
-  }
+  DFAMatcher(Regex& re) : Matcher(re), dstart(nullptr) {}
 
   bool Match(const std::string& str) override;
 };

@@ -133,6 +133,7 @@ public:
 class Compiler {
   std::stack<Fragment *> stack;
   Arena arena;
+  std::size_t index;
 
   inline Fragment* Pop() {
     Fragment* r = stack.top();
@@ -145,8 +146,9 @@ class Compiler {
   }
 
 public:
-  Compiler() : arena(4096) {}
+  Compiler() : arena(4096), index(0) {}
   State* compile(const TokenSequence &pattern);
+  std::size_t NodeCount() const { return index; }
 };
 
 State* Compiler::compile(const TokenSequence& pattern) {
@@ -165,19 +167,19 @@ State* Compiler::compile(const TokenSequence& pattern) {
       break;
     case TK_STAR:
       f1 = Pop();
-      s = new State(OP_SPLIT, f1->Start());
+      s = new State(OP_SPLIT, index++, f1->Start());
       f1->Patch(s);
       Push(new (arena) Fragment(s, s->out2p()));
       break;
     case TK_PLUS:
       f1 = Pop();
-      s = new State(OP_SPLIT, f1->Start());
+      s = new State(OP_SPLIT, index++, f1->Start());
       f1->Patch(s);
       Push(new (arena) Fragment(f1->Start(), s->out2p()));
       break;
     case TK_QUEST: {
       f1 = Pop();
-      s = new State(OP_SPLIT, f1->Start());
+      s = new State(OP_SPLIT, index++, f1->Start());
       ArrowList tmp(s->out2p());
       Push(new (arena) Fragment(s, f1->Outs().Append(tmp)));
       break;
@@ -185,17 +187,17 @@ State* Compiler::compile(const TokenSequence& pattern) {
     case TK_OR:
       f2 = Pop();
       f1 = Pop();
-      s = new State(OP_SPLIT, f1->Start(), f2->Start());
+      s = new State(OP_SPLIT, index++, f1->Start(), f2->Start());
       Push(new (arena) Fragment(s, f1->Outs().Append(f2->Outs())));
       break;
     case TK_EOF:
       f1 = Pop();
-      f1->Patch(new State(OP_MATCH));
+      f1->Patch(new State(OP_MATCH, index++));
       assert(stack.empty());
       return f1->Start();
     case TK_DOT:
     default:
-      s = new State(opcode == TK_DOT ? OP_DOT : opcode);
+      s = new State(opcode == TK_DOT ? OP_DOT : opcode, index++);
       Push(new (arena) Fragment(s, s->out1p()));
       break;
     case TK_ERROR:
@@ -215,10 +217,12 @@ Regex compile(const char* pattern) {
   TokenSequence raw(TokenSequence::RAW);
 
   PatternPreprocessor(pattern, raw).Process();
-  if (!raw.Check()) return { nullptr };
+  if (!raw.Check()) return { nullptr, 0 };
 
   TokenSequence rpn(TokenSequence::RPN);
   RPNTransformer(raw, rpn).Transform();
+  Compiler compiler;
+  State* s = compiler.compile(rpn);
 
-  return { Compiler().compile(rpn) };
+  return { s, compiler.NodeCount() };
 }

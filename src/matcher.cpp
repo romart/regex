@@ -23,11 +23,11 @@ void Matcher::Swap() {
 }
 
 void Matcher::AddState(StateList* l, State* s) {
-  if (s == nullptr || s->Idx() == curIdx) {
+  if (s == nullptr || CheckStep(s)) {
     return;
   }
 
-  s->SetIdx(curIdx);
+  MarkStep(s);
 
   if (s->Op() == OP_SPLIT) {
     AddState(l, s->out1());
@@ -38,14 +38,24 @@ void Matcher::AddState(StateList* l, State* s) {
   l->push_back(s);
 }
 
-void State::Dump(std::ostream& os) {
-  os << "State " << static_cast<void*>(this);
+void State::Dump(std::ostream& os) const {
+  os << "State #" << Idx() << " (" << static_cast<const void*>(this) << ")";
   if (Op() == OP_MATCH) {
     os << " { MATCH }";
   } else if (Op() == OP_SPLIT) {
-    os << " { SPLIT : [" << static_cast<void*>(out1()) << ", " << static_cast<void*>(out2()) << "] }";
+    assert(out1() != nullptr);
+    assert(out2() != nullptr);
+    os << " { SPLIT -> [ #" << out1()->Idx() << ", #" << out2()->Idx() << " ] }";
   } else {
-    os << " { $" << static_cast<char>(Op()) << " : [" << static_cast<void*>(out1()) << ", " << static_cast<void*>(out2()) << "] }";
+    assert(out1() != nullptr);
+    assert(out2() == nullptr);
+    os << " { ";
+    if (Op() == OP_DOT) {
+      os << "<.>";
+    } else {
+      os << "$" << static_cast<char>(Op());
+    }
+    os << " -> [ #" << out1()->Idx() << " ] }";
   }
 }
 

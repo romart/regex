@@ -185,6 +185,29 @@ void RPNTransformer::Transform() {
   assert(Done());
 }
 
+void Regex::Walk(State* s, std::vector<State*>& visited) {
+  if (s == nullptr) return;
+  if (visited[RpoIdx(s)] != nullptr) return;
 
+  visited[RpoIdx(s)] = s;
 
+  Walk(s->out1(), visited);
+  Walk(s->out2(), visited);
+}
+
+void Regex::Dump(std::ostream& os) const {
+  os << " ---==== Regex ====---" << std::endl;
+
+  for (auto s : rpo) {
+    s->Dump(os); os << std::endl;
+  }
+
+  os << " ---==== ^^^^^ ====---" << std::endl;
+}
+
+Regex::~Regex() {
+  for (auto s : rpo) {
+    delete s;
+  }
+}
 
