@@ -20,6 +20,10 @@ enum Token : int32_t {
   TK_PLUS,
   TK_QUEST,
 
+  TK_LAZY_STAR,
+  TK_LAZY_PLUS,
+  TK_LAZY_QUEST,
+
   TK_LPAREN,
   TK_RPAREN,
 
@@ -41,6 +45,7 @@ public:
   enum SeqKind {
     RAW,
     RPN,
+    PRE,
   };
 
   TokenSequence(SeqKind k) : kind(k) {}
@@ -63,6 +68,12 @@ public:
 
   const_iterator begin() const { return tokens.begin(); }
   const_iterator end() const { return tokens.end(); }
+
+  void Insert(const_iterator pos, TokenValue v) {
+    tokens.insert(pos, v);
+  }
+
+  std::size_t Size() const { return tokens.size(); }
 
 private:
   Storage tokens;
@@ -101,41 +112,58 @@ public:
   int32_t Process();
 };
 
-
-class RPNTransformer {
+class Transformer {
+protected:
   using Iterator = TokenSequence::const_iterator;
 
-  TokenSequence& RPNtokens;
+  TokenSequence& result;
   const TokenSequence& rawTokens;
 
   Iterator it, ie;
-
-  std::stack<int32_t> stack;
 
   static bool IsOperator(int32_t t) { return t > ASCI_CHARACTERS; }
   static bool IsUnaryOperator(int32_t t) { return t == TK_STAR || t == TK_PLUS || t == TK_QUEST; }
   static bool IsBinaryOperator(int32_t t) { return t == TK_CONCAT || t == TK_OR; }
 
   void Push(int32_t t) {
-    RPNtokens.PushToken(t);
+    result.PushToken(t);
   }
 
   void PushOp(int32_t t) {
     assert(IsOperator(t));
-    RPNtokens.PushToken(t);
+    result.PushToken(t);
   }
 
   bool Done() const { return it == ie; }
 
+  Transformer(const TokenSequence& raw, TokenSequence& r) : rawTokens(raw), result(r), it(raw.cbegin()), ie(raw.cend()) {
+    assert(raw.Kind() == TokenSequence::RAW);
+  }
+};
+
+class RPNTransformer : protected Transformer {
   void TransformBinary(int32_t term);
   void TransformUnary();
   void TransformPrimary();
 
 public:
 
-  RPNTransformer(const TokenSequence& raw, TokenSequence& rpn) : rawTokens(raw), RPNtokens(rpn), it(raw.cbegin()), ie(raw.cend()) {
-    assert(raw.Kind() == TokenSequence::RAW);
+  RPNTransformer(const TokenSequence& raw, TokenSequence& rpn) : Transformer(raw, rpn) {
     assert(rpn.Kind() == TokenSequence::RPN);
+  }
+
+  void Transform();
+};
+
+class PrefixTransformer : protected Transformer {
+  void TransformBinary(int32_t term);
+  void TransformUnary();
+  void TransformPrimary();
+
+public:
+
+  PrefixTransformer(const TokenSequence& raw, TokenSequence& rpn) : Transformer(raw, rpn) {
+    assert(rpn.Kind() == TokenSequence::PRE);
   }
 
   void Transform();
@@ -201,6 +229,49 @@ public:
 
 Regex compile(const char* pattern);
 
+
+enum class VmOpcode {
+  BC_CHAR,
+  BC_SPLIT,
+  BC_MATCH,
+  BC_DOT,
+  BC_JMP,
+  BC_SAVE,
+  BC_CAPTURE,
+};
+
+struct Insn {
+  VmOpcode opcode;
+  union {
+    int32_t c;
+    uint32_t id;
+    uint32_t next[2];
+  };
+
+  void Dump(std::ostream& os) const;
+};
+
+static_assert(std::is_trivial_v<Insn>);
+
+class VmRegex {
+  using InsnVector = std::vector<Insn>;
+  const InsnVector insns;
+  const std::string pattern;
+
+public:
+
+  VmRegex(InsnVector& ins, const char* p) : insns(std::move(ins)), pattern(p) {}
+  VmRegex() {}
+
+  std::size_t Size() const { return insns.size(); }
+
+  const InsnVector Insns() const { return insns; }
+
+  void Dump(std::ostream& os) const;
+};
+
+VmRegex compileVmRpn(const char* pattern);
+VmRegex compileVmPre(const char* pattern);
 
 class Matcher {
 protected:

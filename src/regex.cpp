@@ -140,12 +140,22 @@ void TokenSequence::Dump(std::ostream& os) const {
   }
 }
 
+
+// a|b -> ab| -> |ab
+// a.b -> ab. -> .ab
+// a? -> a? -> ?a
+// a* -> a* -> *a
+// a+ -> a+ -> +a
+// (a) -> (a) -> (a)
+
 void RPNTransformer::TransformPrimary() {
   int32_t t = *it++;
 
   if (t == TK_LPAREN) {
+    Push(TK_LPAREN);
     TransformBinary(TK_RPAREN);
     assert(*it == TK_RPAREN);
+    Push(TK_RPAREN);
     ++it;
   } else {
     Push(t);
@@ -185,6 +195,58 @@ void RPNTransformer::Transform() {
   assert(Done());
 }
 
+void PrefixTransformer::TransformPrimary() {
+  int32_t t = *it++;
+
+  if (t == TK_LPAREN) {
+    Push(TK_LPAREN);
+    TransformBinary(TK_RPAREN);
+    assert(*it == TK_RPAREN);
+    Push(TK_RPAREN);
+    ++it;
+  } else {
+    Push(t);
+  }
+}
+
+void PrefixTransformer::TransformUnary() {
+  auto pos = result.Size();
+  TransformPrimary();
+  // a?+* -> (((a?)+)*) -> (*(+(?a)) -> *+?a
+  while (!Done() && IsUnaryOperator(*it)) {
+    result.Insert(result.cbegin() + pos, *it++);
+  }
+}
+
+void PrefixTransformer::TransformBinary(int32_t term) {
+  auto pos = result.Size();
+  TransformUnary();
+
+  // a | b . c & d -> (((a | b) . c) & d) -> (&(.(|ab)c)d) -> &.|abcd
+  while (!Done() && *it != term) {
+    int32_t op = *it++;
+    assert(IsOperator(op));
+    result.Insert(result.cbegin() + pos, op);
+
+    TransformUnary();
+  }
+}
+
+void PrefixTransformer::Transform() {
+  if (rawTokens.Check()) {
+    TransformBinary(TK_EOF);
+    if (*it == TK_EOF) {
+      Push(TK_EOF);
+      ++it;
+    }
+  } else {
+    Push(TK_ERROR);
+    it = ie;
+  }
+  assert(Done());
+}
+
+
 void Regex::Walk(State* s, std::vector<State*>& visited) {
   if (s == nullptr) return;
   if (visited[RpoIdx(s)] != nullptr) return;
@@ -209,5 +271,27 @@ Regex::~Regex() {
   for (auto s : rpo) {
     delete s;
   }
+}
+
+void Insn::Dump(std::ostream& os) const {
+  switch (opcode) {
+  case VmOpcode::BC_MATCH:   os << "MATCH"; break;
+  case VmOpcode::BC_DOT:     os << "DOT"; break;
+  case VmOpcode::BC_SAVE:    os << "SAVE     " << id; break;
+  case VmOpcode::BC_CAPTURE: os << "CAPTURE  " << id; break;
+  case VmOpcode::BC_CHAR:    os << "CHAR     '" << static_cast<char>(c) << "'"; break;
+  case VmOpcode::BC_SPLIT:   os << "SPLIT    " << next[0] << ", " << next[1]; break;
+  case VmOpcode::BC_JMP:     os << "JMP      " << next[0]; break;
+  }
+}
+
+void VmRegex::Dump(std::ostream& os) const {
+  os << " --- ===== Vm Regex '" << pattern << "' ===== ---"; os << std::endl;
+  for (uint32_t idx = 0; idx < insns.size(); ++idx) {
+    os << "[" << idx << "] \t";
+    insns[idx].Dump(os); os << std::endl;
+
+  }
+  os << " --- ===== ^^^^^^^^ ===== ---"; os << std::endl;
 }
 
