@@ -1,11 +1,11 @@
 #pragma once
 
-#include <vector>
-#include <stdint.h>
 #include <algorithm>
+#include <assert.h>
 #include <ostream>
 #include <stack>
-#include <assert.h>
+#include <stdint.h>
+#include <vector>
 
 enum Token : int32_t {
 
@@ -36,7 +36,6 @@ enum Token : int32_t {
 class TokenSequence {
 
 public:
-
   using TokenValue = int32_t;
   using Storage = std::vector<TokenValue>;
   using iterator = Storage::iterator;
@@ -56,12 +55,12 @@ public:
     return std::find(tokens.cbegin(), tokens.cend(), TK_ERROR) == tokens.cend();
   }
 
-  const Storage& Tokens() const { return tokens; }
+  const Storage &Tokens() const { return tokens; }
   SeqKind Kind() const { return kind; }
 
   TokenValue Get(std::size_t idx) const { return tokens[idx]; }
 
-  void Dump(std::ostream& os) const;
+  void Dump(std::ostream &os) const;
 
   const_iterator cbegin() const { return tokens.cbegin(); }
   const_iterator cend() const { return tokens.cend(); }
@@ -69,9 +68,7 @@ public:
   const_iterator begin() const { return tokens.begin(); }
   const_iterator end() const { return tokens.end(); }
 
-  void Insert(const_iterator pos, TokenValue v) {
-    tokens.insert(pos, v);
-  }
+  void Insert(const_iterator pos, TokenValue v) { tokens.insert(pos, v); }
 
   std::size_t Size() const { return tokens.size(); }
 
@@ -82,14 +79,15 @@ private:
 
 class PatternPreprocessor {
 
-  TokenSequence& seq;
-  const char* pattern_;
+  TokenSequence &seq;
+  const char *pattern_;
   std::size_t idx_;
   bool error_;
 
   void Push(int32_t t) {
     seq.PushToken(t);
-    if (t == TK_ERROR) error_ = true;
+    if (t == TK_ERROR)
+      error_ = true;
   }
 
   void Advance() { idx_++; }
@@ -104,10 +102,13 @@ class PatternPreprocessor {
   void ProcessParen();
 
   bool NeedConcat() const {
-    return !Done() && Cur() != ')' && Cur() != '|' && Cur() != '*' && Cur() != '+' && Cur() != '?';
+    return !Done() && Cur() != ')' && Cur() != '|' && Cur() != '*' &&
+           Cur() != '+' && Cur() != '?';
   }
+
 public:
-  PatternPreprocessor(const char *pattern, TokenSequence& s) : pattern_(pattern), seq(s), idx_(0), error_(false) {}
+  PatternPreprocessor(const char *pattern, TokenSequence &s)
+      : pattern_(pattern), seq(s), idx_(0), error_(false) {}
 
   int32_t Process();
 };
@@ -116,17 +117,24 @@ class Transformer {
 protected:
   using Iterator = TokenSequence::const_iterator;
 
-  TokenSequence& result;
-  const TokenSequence& rawTokens;
+  TokenSequence &result;
+  const TokenSequence &rawTokens;
 
   Iterator it, ie;
 
+  bool ignoreParens;
+
   static bool IsOperator(int32_t t) { return t > ASCI_CHARACTERS; }
-  static bool IsUnaryOperator(int32_t t) { return t == TK_STAR || t == TK_PLUS || t == TK_QUEST; }
-  static bool IsBinaryOperator(int32_t t) { return t == TK_CONCAT || t == TK_OR; }
+  static bool IsUnaryOperator(int32_t t) {
+    return t == TK_STAR || t == TK_PLUS || t == TK_QUEST;
+  }
+  static bool IsBinaryOperator(int32_t t) {
+    return t == TK_CONCAT || t == TK_OR;
+  }
 
   void Push(int32_t t) {
-    result.PushToken(t);
+    if (!ignoreParens || !(t == TK_RPAREN || t == TK_LPAREN))
+      result.PushToken(t);
   }
 
   void PushOp(int32_t t) {
@@ -136,7 +144,9 @@ protected:
 
   bool Done() const { return it == ie; }
 
-  Transformer(const TokenSequence& raw, TokenSequence& r) : rawTokens(raw), result(r), it(raw.cbegin()), ie(raw.cend()) {
+  Transformer(const TokenSequence &raw, TokenSequence &r, bool ignore)
+      : rawTokens(raw), result(r), it(raw.cbegin()), ie(raw.cend()),
+        ignoreParens(ignore) {
     assert(raw.Kind() == TokenSequence::RAW);
   }
 };
@@ -147,8 +157,8 @@ class RPNTransformer : protected Transformer {
   void TransformPrimary();
 
 public:
-
-  RPNTransformer(const TokenSequence& raw, TokenSequence& rpn) : Transformer(raw, rpn) {
+  RPNTransformer(const TokenSequence &raw, TokenSequence &rpn, bool ignore = false)
+      : Transformer(raw, rpn, ignore) {
     assert(rpn.Kind() == TokenSequence::RPN);
   }
 
@@ -161,14 +171,13 @@ class PrefixTransformer : protected Transformer {
   void TransformPrimary();
 
 public:
-
-  PrefixTransformer(const TokenSequence& raw, TokenSequence& rpn) : Transformer(raw, rpn) {
+  PrefixTransformer(const TokenSequence &raw, TokenSequence &rpn)
+      : Transformer(raw, rpn, false) {
     assert(rpn.Kind() == TokenSequence::PRE);
   }
 
   void Transform();
 };
-
 
 enum Opcodes : int32_t {
   OP_ASCI_CHARACTERS = 0xff,
@@ -179,14 +188,17 @@ enum Opcodes : int32_t {
 };
 
 class State {
-  State* outs[2];
+  State *outs[2];
 
   const int32_t op;
   const uint32_t idx;
 
   friend class Regex;
+
 public:
-  State(int32_t opcode, uint32_t i, State* out1 = nullptr, State* out2 = nullptr) : op(opcode), idx(i) {
+  State(int32_t opcode, uint32_t i, State *out1 = nullptr,
+        State *out2 = nullptr)
+      : op(opcode), idx(i) {
     outs[0] = out1;
     outs[1] = out2;
   }
@@ -196,26 +208,26 @@ public:
 
   uint32_t Idx() const { return idx; }
 
-  State** out1p() { return &outs[0]; }
-  State** out2p() { return &outs[1]; }
+  State **out1p() { return &outs[0]; }
+  State **out2p() { return &outs[1]; }
 
-  State* out1() const { return outs[0]; }
-  State* out2() const { return outs[1]; }
+  State *out1() const { return outs[0]; }
+  State *out2() const { return outs[1]; }
 
-  void Dump(std::ostream& os) const;
+  void Dump(std::ostream &os) const;
 };
 
 class Regex {
-  State* const start;
+  State *const start;
   std::size_t size;
-  std::vector<State*> rpo;
+  std::vector<State *> rpo;
 
-  uint32_t RpoIdx(const State* s) const { return Size() - s->Idx() - 1; }
-  void Walk(State* s, std::vector<State*>& mark);
+  uint32_t RpoIdx(const State *s) const { return Size() - s->Idx() - 1; }
+  void Walk(State *s, std::vector<State *> &mark);
+
 public:
-
-  State* Start() const { return start; }
-  Regex(State* s, std::size_t sz) : start(s), size(sz), rpo(sz, nullptr) {
+  State *Start() const { return start; }
+  Regex(State *s, std::size_t sz) : start(s), size(sz), rpo(sz, nullptr) {
     Walk(s, rpo);
   }
   ~Regex();
@@ -223,12 +235,10 @@ public:
   bool IsValid() const { return start != nullptr; }
   std::size_t Size() const { return size; }
 
-  void Dump(std::ostream& os) const;
+  void Dump(std::ostream &os) const;
 };
 
-
-Regex compile(const char* pattern);
-
+Regex compile(const char *pattern);
 
 enum class VmOpcode {
   BC_CHAR,
@@ -248,7 +258,25 @@ struct Insn {
     uint32_t next[2];
   };
 
-  void Dump(std::ostream& os) const;
+  bool operator==(const Insn &other) const {
+    if (opcode != other.opcode)
+      return false;
+
+    switch (opcode) {
+    case VmOpcode::BC_CHAR:
+      return c == other.c;
+    case VmOpcode::BC_SAVE:
+    case VmOpcode::BC_CAPTURE:
+      return id == other.id;
+    case VmOpcode::BC_SPLIT:
+    case VmOpcode::BC_JMP:
+      return next[0] == other.next[0] && next[1] == other.next[1];
+    default:
+      return true;
+    }
+  }
+
+  void Dump(std::ostream &os) const;
 };
 
 static_assert(std::is_trivial_v<Insn>);
@@ -259,23 +287,24 @@ class VmRegex {
   const std::string pattern;
 
 public:
-
-  VmRegex(InsnVector& ins, const char* p) : insns(std::move(ins)), pattern(p) {}
+  VmRegex(InsnVector &ins, const char *p) : insns(std::move(ins)), pattern(p) {}
   VmRegex() {}
 
   std::size_t Size() const { return insns.size(); }
 
-  const InsnVector Insns() const { return insns; }
+  const InsnVector &Insns() const { return insns; }
 
-  void Dump(std::ostream& os) const;
+  const Insn &operator[](uint32_t idx) const { return insns[idx]; }
+
+  void Dump(std::ostream &os) const;
 };
 
-VmRegex compileVmRpn(const char* pattern);
-VmRegex compileVmPre(const char* pattern);
+VmRegex compileVmRpn(const char *pattern);
+VmRegex compileVmPre(const char *pattern);
 
 class Matcher {
 protected:
-  using StateList = std::vector<State*>;
+  using StateList = std::vector<State *>;
   StateList l1, l2;
 
   StateList *current;
@@ -283,56 +312,49 @@ protected:
 
   uint32_t curIdx;
 
-
-  Regex& regex;
+  Regex &regex;
   std::vector<uint32_t> stepSet;
 
-  void AddState(StateList* l, State* s);
+  void AddState(StateList *l, State *s);
 
   void SetStartState();
-  void AddNextState(State* s);
+  void AddNextState(State *s);
   void Step(char c);
   bool IsMatched();
 
-
   void Swap();
 
-  bool CheckStep(const State* s) const { return stepSet[s->Idx()] == curIdx; }
-  void MarkStep(const State* s) { stepSet[s->Idx()] = curIdx; }
+  bool CheckStep(const State *s) const { return stepSet[s->Idx()] == curIdx; }
+  void MarkStep(const State *s) { stepSet[s->Idx()] = curIdx; }
 
 public:
-
-  Matcher(Regex& re) : regex(re), current(nullptr), next(nullptr), curIdx(0) {
+  Matcher(Regex &re) : regex(re), current(nullptr), next(nullptr), curIdx(0) {
     stepSet.resize(regex.Size(), curIdx);
   }
   virtual ~Matcher() {}
 
-  virtual bool Match(const std::string& str);
-
+  virtual bool Match(const std::string &str);
 };
 
 class DFAMatcher : public Matcher {
   class DFAState {
   public:
-    DFAState* next[0xff] = { };
-    DFAState* left = nullptr;
-    DFAState* right = nullptr;
+    DFAState *next[0xff] = {};
+    DFAState *left = nullptr;
+    DFAState *right = nullptr;
     StateList list;
   };
 
-  DFAState* dstart;
+  DFAState *dstart;
 
-  DFAState* StartState();
-  DFAState* NextState(DFAState* d, char c);
-  DFAState* DState(StateList& l);
+  DFAState *StartState();
+  DFAState *NextState(DFAState *d, char c);
+  DFAState *DState(StateList &l);
 
-  static int CompareLists(const StateList& l, const StateList& r);
+  static int CompareLists(const StateList &l, const StateList &r);
 
 public:
+  DFAMatcher(Regex &re) : Matcher(re), dstart(nullptr) {}
 
-  DFAMatcher(Regex& re) : Matcher(re), dstart(nullptr) {}
-
-  bool Match(const std::string& str) override;
+  bool Match(const std::string &str) override;
 };
-
-

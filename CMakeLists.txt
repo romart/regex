@@ -40,6 +40,8 @@ add_executable(tests
     tests/test_main.cpp
     tests/test_ppp.cpp
     tests/test_match.cpp
+    tests/test_transform.cpp
+    tests/test_bccompiler.cpp
 )
 
 target_link_libraries(tests

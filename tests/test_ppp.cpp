@@ -13,13 +13,6 @@ TEST(Preprocessing, Empty) {
   EXPECT_TRUE(raw.Check());
   EXPECT_EQ(tokens.size(), 1);
   EXPECT_EQ(tokens[0], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 1);
-  EXPECT_EQ(rpns[0], TK_EOF);
 }
 
 TEST(Preprocessing, Simple) {
@@ -32,14 +25,6 @@ TEST(Preprocessing, Simple) {
   EXPECT_EQ(tokens.size(), 2);
   EXPECT_EQ(tokens[0], 'a');
   EXPECT_EQ(tokens[1], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 2);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], TK_EOF);
 }
 
 TEST(Preprocessing, AB) {
@@ -54,16 +39,6 @@ TEST(Preprocessing, AB) {
   EXPECT_EQ(tokens[1], TK_CONCAT);
   EXPECT_EQ(tokens[2], 'b');
   EXPECT_EQ(tokens[3], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 4);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], TK_CONCAT);
-  EXPECT_EQ(rpns[3], TK_EOF);
 }
 
 TEST(Preprocessing, A_B) {
@@ -78,16 +53,6 @@ TEST(Preprocessing, A_B) {
   EXPECT_EQ(tokens[1], TK_OR);
   EXPECT_EQ(tokens[2], 'b');
   EXPECT_EQ(tokens[3], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 4);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], TK_OR);
-  EXPECT_EQ(rpns[3], TK_EOF);
 }
 
 TEST(Preprocessing, A_B_C) {
@@ -104,18 +69,6 @@ TEST(Preprocessing, A_B_C) {
   EXPECT_EQ(tokens[3], TK_OR);
   EXPECT_EQ(tokens[4], 'c');
   EXPECT_EQ(tokens[5], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 6);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], TK_OR);
-  EXPECT_EQ(rpns[3], 'c');
-  EXPECT_EQ(rpns[4], TK_OR);
-  EXPECT_EQ(rpns[5], TK_EOF);
 }
 
 
@@ -133,16 +86,42 @@ TEST(Preprocessing, PARENS_A_B) {
   EXPECT_EQ(tokens[3], 'b');
   EXPECT_EQ(tokens[4], TK_RPAREN);
   EXPECT_EQ(tokens[5], TK_EOF);
+}
 
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
+TEST(Preprocessing, APlusBPlus) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a+b+", raw).Process();
 
-  EXPECT_EQ(rpns.size(), 4);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], TK_OR);
-  EXPECT_EQ(rpns[3], TK_EOF);
+  auto& tokens = raw.Tokens();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(tokens.size(), 6);
+  EXPECT_EQ(tokens[0], 'a');
+  EXPECT_EQ(tokens[1], TK_PLUS);
+  EXPECT_EQ(tokens[2], TK_CONCAT);
+  EXPECT_EQ(tokens[3], 'b');
+  EXPECT_EQ(tokens[4], TK_PLUS);
+  EXPECT_EQ(tokens[5], TK_EOF);
+}
+
+TEST(Preprocessing, APlusBPlusParen) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("(a+)(b+)", raw).Process();
+
+  auto& tokens = raw.Tokens();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(tokens.size(), 10);
+  EXPECT_EQ(tokens[0], TK_LPAREN);
+  EXPECT_EQ(tokens[1], 'a');
+  EXPECT_EQ(tokens[2], TK_PLUS);
+  EXPECT_EQ(tokens[3], TK_RPAREN);
+  EXPECT_EQ(tokens[4], TK_CONCAT);
+  EXPECT_EQ(tokens[5], TK_LPAREN);
+  EXPECT_EQ(tokens[6], 'b');
+  EXPECT_EQ(tokens[7], TK_PLUS);
+  EXPECT_EQ(tokens[8], TK_RPAREN);
+  EXPECT_EQ(tokens[9], TK_EOF);
 }
 
 TEST(Preprocessing, PARENS_A_B_Closure) {
@@ -160,17 +139,6 @@ TEST(Preprocessing, PARENS_A_B_Closure) {
   EXPECT_EQ(tokens[4], TK_RPAREN);
   EXPECT_EQ(tokens[5], TK_STAR);
   EXPECT_EQ(tokens[6], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 5);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], TK_OR);
-  EXPECT_EQ(rpns[3], TK_STAR);
-  EXPECT_EQ(rpns[4], TK_EOF);
 }
 
 TEST(Preprocessing, PARENS_A_Escaped_Closure) {
@@ -188,17 +156,6 @@ TEST(Preprocessing, PARENS_A_Escaped_Closure) {
   EXPECT_EQ(tokens[4], TK_RPAREN);
   EXPECT_EQ(tokens[5], TK_STAR);
   EXPECT_EQ(tokens[6], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 5);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], '*');
-  EXPECT_EQ(rpns[2], TK_OR);
-  EXPECT_EQ(rpns[3], TK_STAR);
-  EXPECT_EQ(rpns[4], TK_EOF);
 }
 
 TEST(Preprocessing, KTPaperExample) {
@@ -220,21 +177,6 @@ TEST(Preprocessing, KTPaperExample) {
   EXPECT_EQ(tokens[8], TK_CONCAT);
   EXPECT_EQ(tokens[9], 'd');
   EXPECT_EQ(tokens[10], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 9);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], 'c');
-  EXPECT_EQ(rpns[3], TK_OR);
-  EXPECT_EQ(rpns[4], TK_STAR);
-  EXPECT_EQ(rpns[5], TK_CONCAT);
-  EXPECT_EQ(rpns[6], 'd');
-  EXPECT_EQ(rpns[7], TK_CONCAT);
-  EXPECT_EQ(rpns[8], TK_EOF);
 }
 
 TEST(Preprocessing, KTCoxExample) {
@@ -256,21 +198,6 @@ TEST(Preprocessing, KTCoxExample) {
   EXPECT_EQ(tokens[8], TK_CONCAT);
   EXPECT_EQ(tokens[9], 'a');
   EXPECT_EQ(tokens[10], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 9);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], 'b');
-  EXPECT_EQ(rpns[3], TK_CONCAT);
-  EXPECT_EQ(rpns[4], TK_PLUS);
-  EXPECT_EQ(rpns[5], TK_CONCAT);
-  EXPECT_EQ(rpns[6], 'a');
-  EXPECT_EQ(rpns[7], TK_CONCAT);
-  EXPECT_EQ(rpns[8], TK_EOF);
 }
 
 TEST(Preprocessing, KTCox2Example) {
@@ -295,24 +222,6 @@ TEST(Preprocessing, KTCox2Example) {
   EXPECT_EQ(tokens[11], TK_CONCAT);
   EXPECT_EQ(tokens[12], 'a');
   EXPECT_EQ(tokens[13], TK_EOF);
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto& rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns.size(), 12);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], 'b');
-  EXPECT_EQ(rpns[3], TK_CONCAT);
-  EXPECT_EQ(rpns[4], TK_PLUS);
-  EXPECT_EQ(rpns[5], TK_CONCAT);
-  EXPECT_EQ(rpns[6], TK_DOT);
-  EXPECT_EQ(rpns[7], TK_STAR);
-  EXPECT_EQ(rpns[8], TK_CONCAT);
-  EXPECT_EQ(rpns[9], 'a');
-  EXPECT_EQ(rpns[10], TK_CONCAT);
-  EXPECT_EQ(rpns[11], TK_EOF);
 }
 
 TEST(Preprocessing, Complex1) {
@@ -340,25 +249,45 @@ TEST(Preprocessing, Complex1) {
   EXPECT_EQ(tokens[14], TK_CONCAT);
   EXPECT_EQ(tokens[15], 'e');
   EXPECT_EQ(tokens[16], TK_EOF);
+}
 
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
+TEST(Preprocessing, Complex2) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a(b.b.b)+.*(c|d|e)+a", raw).Process();
 
-  EXPECT_EQ(rpns.size(), 13);
-  EXPECT_EQ(rpns[0], 'a');
-  EXPECT_EQ(rpns[1], 'b');
-  EXPECT_EQ(rpns[2], 'c');
-  EXPECT_EQ(rpns[3], TK_STAR);
-  EXPECT_EQ(rpns[4], TK_OR);
-  EXPECT_EQ(rpns[5], TK_PLUS);
-  EXPECT_EQ(rpns[6], 'd');
-  EXPECT_EQ(rpns[7], TK_OR);
-  EXPECT_EQ(rpns[8], TK_QUEST);
-  EXPECT_EQ(rpns[9], TK_CONCAT);
-  EXPECT_EQ(rpns[10], 'e');
-  EXPECT_EQ(rpns[11], TK_CONCAT);
-  EXPECT_EQ(rpns[12], TK_EOF);
+  auto& tokens = raw.Tokens();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(tokens.size(), 29);
+  EXPECT_EQ(tokens[0], 'a');
+  EXPECT_EQ(tokens[1], TK_CONCAT);
+  EXPECT_EQ(tokens[2], TK_LPAREN);
+  EXPECT_EQ(tokens[3], 'b');
+  EXPECT_EQ(tokens[4], TK_CONCAT);
+  EXPECT_EQ(tokens[5], TK_DOT);
+  EXPECT_EQ(tokens[6], TK_CONCAT);
+  EXPECT_EQ(tokens[7], 'b');
+  EXPECT_EQ(tokens[8], TK_CONCAT);
+  EXPECT_EQ(tokens[9], TK_DOT);
+  EXPECT_EQ(tokens[10], TK_CONCAT);
+  EXPECT_EQ(tokens[11], 'b');
+  EXPECT_EQ(tokens[12], TK_RPAREN);
+  EXPECT_EQ(tokens[13], TK_PLUS);
+  EXPECT_EQ(tokens[14], TK_CONCAT);
+  EXPECT_EQ(tokens[15], TK_DOT);
+  EXPECT_EQ(tokens[16], TK_STAR);
+  EXPECT_EQ(tokens[17], TK_CONCAT);
+  EXPECT_EQ(tokens[18], TK_LPAREN);
+  EXPECT_EQ(tokens[19], 'c');
+  EXPECT_EQ(tokens[20], TK_OR);
+  EXPECT_EQ(tokens[21], 'd');
+  EXPECT_EQ(tokens[22], TK_OR);
+  EXPECT_EQ(tokens[23], 'e');
+  EXPECT_EQ(tokens[24], TK_RPAREN);
+  EXPECT_EQ(tokens[25], TK_PLUS);
+  EXPECT_EQ(tokens[26], TK_CONCAT);
+  EXPECT_EQ(tokens[27], 'a');
+  EXPECT_EQ(tokens[28], TK_EOF);
 }
 
 TEST(Preprocessing, ErrorSimple) {
@@ -368,10 +297,4 @@ TEST(Preprocessing, ErrorSimple) {
   auto& tokens = raw.Tokens();
 
   EXPECT_FALSE(raw.Check());
-
-  TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
-  auto rpns = rpn.Tokens();
-
-  EXPECT_EQ(rpns[0], TK_ERROR);
 }

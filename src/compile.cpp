@@ -389,6 +389,7 @@ uint32_t BcCompiler::compileBinary() {
     get(l1).next[0] = l2;
     get(l1).next[1] = l3;
     get(j).next[0] = Size();
+    get(j).next[1] = 0;
 
     return pos;
   case TK_CONCAT:
@@ -464,12 +465,13 @@ uint32_t BcCompiler::compileUnary() {
 
 uint32_t BcCompiler::compilePrimary() {
   uint32_t pos = Size();
-  int32_t t = *it++;
+  int32_t t = *it;
   uint32_t l;
   // uint32_t g = gid;
 
   switch (t) {
   case TK_LPAREN:
+    ++it;
     AddInsn({.opcode = VmOpcode::BC_SAVE, .id = gid});
     groupStack.push(gid++);
     l = compileBinary();
@@ -480,14 +482,15 @@ uint32_t BcCompiler::compilePrimary() {
     return pos;
 
   case TK_DOT:
+    ++it;
     return AddInsn({.opcode = VmOpcode::BC_DOT});
 
   default:
+    ++it;
     return AddInsn({.opcode = VmOpcode::BC_CHAR, .c = t});
 
   case TK_EOF:
-    assert(0);
-    return -1;
+    return pos;
   case TK_RPAREN:
     assert(0);
     return -1;
@@ -505,7 +508,7 @@ VmRegex compileVmRpn(const char* pattern) {
 
   TokenSequence pre(TokenSequence::RPN);
   RPNTransformer(raw, pre).Transform();
-  pre.Dump(std::cout); std::cout << std::endl;
+  // pre.Dump(std::cout); std::cout << std::endl;
 
   std::vector<Insn> insns;
   BcCompiler compiler(insns);
@@ -522,7 +525,7 @@ VmRegex compileVmPre(const char* pattern) {
 
   TokenSequence pre(TokenSequence::PRE);
   PrefixTransformer(raw, pre).Transform();
-  pre.Dump(std::cout); std::cout << std::endl;
+  // pre.Dump(std::cout); std::cout << std::endl;
 
   std::vector<Insn> insns;
   BcCompiler compiler(insns);
@@ -621,7 +624,7 @@ Regex compile(const char* pattern) {
   if (!raw.Check()) return { nullptr, 0 };
 
   TokenSequence rpn(TokenSequence::RPN);
-  RPNTransformer(raw, rpn).Transform();
+  RPNTransformer(raw, rpn, true).Transform();
   Compiler compiler;
   State* s = compiler.compile(rpn);
 
