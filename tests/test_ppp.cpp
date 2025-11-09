@@ -290,6 +290,89 @@ TEST(Preprocessing, Complex2) {
   EXPECT_EQ(tokens[28], TK_EOF);
 }
 
+
+TEST(Preprocessing, RepeatSimple) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a{2}", raw).Process();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(raw.Size(), 4);
+  EXPECT_EQ(raw.Get(0), 'a');
+  EXPECT_EQ(raw.Get(1), TK_CONCAT);
+  EXPECT_EQ(raw.Get(2), 'a');
+  EXPECT_EQ(raw.Get(3), TK_EOF);
+}
+
+TEST(Preprocessing, RepeatSimpleBound) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a{2,4}", raw).Process();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(raw.Size(), 10);
+  EXPECT_EQ(raw.Get(0), 'a');
+  EXPECT_EQ(raw.Get(1), TK_CONCAT);
+  EXPECT_EQ(raw.Get(2), 'a');
+  EXPECT_EQ(raw.Get(3), TK_CONCAT);
+  EXPECT_EQ(raw.Get(4), 'a');
+  EXPECT_EQ(raw.Get(5), TK_QUEST);
+  EXPECT_EQ(raw.Get(6), TK_CONCAT);
+  EXPECT_EQ(raw.Get(7), 'a');
+  EXPECT_EQ(raw.Get(8), TK_QUEST);
+  EXPECT_EQ(raw.Get(9), TK_EOF);
+}
+
+TEST(Preprocessing, RepeatSimpleUnbound) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a{2,}", raw).Process();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(raw.Size(), 5);
+  EXPECT_EQ(raw.Get(0), 'a');
+  EXPECT_EQ(raw.Get(1), TK_CONCAT);
+  EXPECT_EQ(raw.Get(2), 'a');
+  EXPECT_EQ(raw.Get(3), TK_PLUS);
+  EXPECT_EQ(raw.Get(4), TK_EOF);
+}
+
+TEST(Preprocessing, RepeatSimpleLimited) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("a{,2}", raw).Process();
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(raw.Size(), 6);
+  EXPECT_EQ(raw.Get(0), 'a');
+  EXPECT_EQ(raw.Get(1), TK_QUEST);
+  EXPECT_EQ(raw.Get(2), TK_CONCAT);
+  EXPECT_EQ(raw.Get(3), 'a');
+  EXPECT_EQ(raw.Get(4), TK_QUEST);
+  EXPECT_EQ(raw.Get(5), TK_EOF);
+}
+
+TEST(Preprocessing, RepeatExprLimited) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("(a|b){1,2}", raw).Process();
+
+  raw.Dump(std::cout); std::cout << std::endl;
+
+  EXPECT_TRUE(raw.Check());
+  EXPECT_EQ(raw.Size(), 15);
+  EXPECT_EQ(raw.Get(0), TK_LPAREN);
+  EXPECT_EQ(raw.Get(1), TK_GLUED_GROUP + 0);
+  EXPECT_EQ(raw.Get(2), 'a');
+  EXPECT_EQ(raw.Get(3), TK_OR);
+  EXPECT_EQ(raw.Get(4), 'b');
+  EXPECT_EQ(raw.Get(5), TK_RPAREN);
+  EXPECT_EQ(raw.Get(6), TK_CONCAT);
+  EXPECT_EQ(raw.Get(7), TK_LPAREN);
+  EXPECT_EQ(raw.Get(8), TK_GLUED_GROUP + 0);
+  EXPECT_EQ(raw.Get(9), 'a');
+  EXPECT_EQ(raw.Get(10), TK_OR);
+  EXPECT_EQ(raw.Get(11), 'b');
+  EXPECT_EQ(raw.Get(12), TK_RPAREN);
+  EXPECT_EQ(raw.Get(13), TK_QUEST);
+  EXPECT_EQ(raw.Get(14), TK_EOF);
+}
+
 TEST(Preprocessing, ErrorSimple) {
   TokenSequence raw(TokenSequence::RAW);
   PatternPreprocessor("(a", raw).Process();

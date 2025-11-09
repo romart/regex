@@ -532,6 +532,35 @@ TEST(Transforming, Complex2) {
   EXPECT_EQ(pres[28], TK_EOF);
 }
 
+TEST(Transforming, RepeatExprLimited) {
+  TokenSequence raw(TokenSequence::RAW);
+  PatternPreprocessor("(a|b){1,2}", raw).Process();
+
+  TokenSequence pre(TokenSequence::PRE);
+  PrefixTransformer(raw, pre).Transform();
+  auto pres = pre.Tokens();
+
+  pre.Dump(std::cout);
+  std::cout << std::endl;
+
+  EXPECT_EQ(pres.size(), 15);
+  EXPECT_EQ(pres[0], TK_CONCAT);
+  EXPECT_EQ(pres[1], TK_LPAREN);
+  EXPECT_EQ(pres[2], TK_GLUED_GROUP + 0);
+  EXPECT_EQ(pres[3], TK_OR);
+  EXPECT_EQ(pres[4], 'a');
+  EXPECT_EQ(pres[5], 'b');
+  EXPECT_EQ(pres[6], TK_RPAREN);
+  EXPECT_EQ(pres[7], TK_QUEST);
+  EXPECT_EQ(pres[8], TK_LPAREN);
+  EXPECT_EQ(pres[9], TK_GLUED_GROUP + 0);
+  EXPECT_EQ(pres[10], TK_OR);
+  EXPECT_EQ(pres[11], 'a');
+  EXPECT_EQ(pres[12], 'b');
+  EXPECT_EQ(pres[13], TK_RPAREN);
+  EXPECT_EQ(pres[14], TK_EOF);
+}
+
 TEST(Transforming, ErrorSimple) {
   TokenSequence raw(TokenSequence::RAW);
   PatternPreprocessor("(a", raw).Process();

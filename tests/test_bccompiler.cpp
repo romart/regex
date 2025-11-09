@@ -299,6 +299,30 @@ TEST(BytecodeCompiler, Complex2) {
   EXPECT_EQ(regex[25], Insn { .opcode = VmOpcode::BC_MATCH });
 }
 
+TEST(BytecodeCompiler, RepeatSimpleGroup) {
+  VmRegex regex = compileVmPre("(a|b){1,2}");
+
+  // regex.Dump(std::cout); std::cout << std::endl;
+
+  EXPECT_EQ(regex.Size(), 16);
+  EXPECT_EQ(regex[0], (Insn { .opcode = VmOpcode::BC_SAVE, .id = 0 }));
+  EXPECT_EQ(regex[1], (Insn { .opcode = VmOpcode::BC_SAVE, .id = 1 }));
+  EXPECT_EQ(regex[2], (Insn { .opcode = VmOpcode::BC_SPLIT, .next = {3, 5}}));
+  EXPECT_EQ(regex[3], (Insn { .opcode = VmOpcode::BC_CHAR, .c = 'a' }));
+  EXPECT_EQ(regex[4], (Insn { .opcode = VmOpcode::BC_JMP, .next = {6, 0}}));
+  EXPECT_EQ(regex[5], (Insn { .opcode = VmOpcode::BC_CHAR, .c = 'b' }));
+  EXPECT_EQ(regex[6], (Insn { .opcode = VmOpcode::BC_CAPTURE, .id = 1 }));
+  EXPECT_EQ(regex[7], (Insn { .opcode = VmOpcode::BC_SPLIT, .next = {8, 14}}));
+  EXPECT_EQ(regex[8], (Insn { .opcode = VmOpcode::BC_SAVE, .id = 1 }));
+  EXPECT_EQ(regex[9], (Insn { .opcode = VmOpcode::BC_SPLIT, .next = {10, 12}}));
+  EXPECT_EQ(regex[10], (Insn { .opcode = VmOpcode::BC_CHAR, .c = 'a' }));
+  EXPECT_EQ(regex[11], (Insn { .opcode = VmOpcode::BC_JMP, .next = {13, 0}}));
+  EXPECT_EQ(regex[12], (Insn { .opcode = VmOpcode::BC_CHAR, .c = 'b' }));
+  EXPECT_EQ(regex[13], (Insn { .opcode = VmOpcode::BC_CAPTURE, .id = 1 }));
+  EXPECT_EQ(regex[14], (Insn { .opcode = VmOpcode::BC_CAPTURE, .id = 0 }));
+  EXPECT_EQ(regex[15], Insn { .opcode = VmOpcode::BC_MATCH });
+}
+
 TEST(BytecodeCompiler, ErrorSimple) {
   VmRegex regex = compileVmPre("(a");
 

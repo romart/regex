@@ -1,12 +1,39 @@
 #include <gtest/gtest.h>
 #include <regex.hpp>
 
+template <class R_, class M_>
+struct Pair { using R = R_; using M = M_; };
 
-TEST(Match, Simple) {
+template <class RM>
+struct MatcherTyped : ::testing::Test {
+  using R = typename RM::R;
+  using M = typename RM::M;
+};
+
+template <typename R>
+R Compile(const char* pattern);
+
+template <>
+Regex Compile<Regex>(const char* pattern) {
+  return compile(pattern);
+}
+
+template <>
+VmRegex Compile<VmRegex>(const char* pattern) {
+  return compileVmPre(pattern);
+}
+
+using ImplTypes = ::testing::Types<Pair<Regex, Matcher>, Pair<Regex, DFAMatcher>, Pair<VmRegex, VmMatcher>>;
+TYPED_TEST_SUITE(MatcherTyped, ImplTypes);
+
+TYPED_TEST(MatcherTyped, Simple) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_FALSE(matcher.Match(""));
   EXPECT_TRUE(matcher.Match("a"));
@@ -15,11 +42,14 @@ TEST(Match, Simple) {
   EXPECT_FALSE(matcher.Match("ba"));
 }
 
-TEST(Match, SimpleQuest) {
+TYPED_TEST(MatcherTyped, SimpleQuest) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a?";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_TRUE(matcher.Match(""));
   EXPECT_TRUE(matcher.Match("a"));
@@ -28,11 +58,14 @@ TEST(Match, SimpleQuest) {
   EXPECT_FALSE(matcher.Match("ba"));
 }
 
-TEST(Match, SimpleStar) {
+TYPED_TEST(MatcherTyped, SimpleStar) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a*";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_TRUE(matcher.Match(""));
   EXPECT_TRUE(matcher.Match("a"));
@@ -45,11 +78,14 @@ TEST(Match, SimpleStar) {
   EXPECT_FALSE(matcher.Match("baaaa"));
 }
 
-TEST(Match, SimplePlus) {
+TYPED_TEST(MatcherTyped, SimplePlus) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a+";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_FALSE(matcher.Match(""));
   EXPECT_TRUE(matcher.Match("a"));
@@ -62,11 +98,14 @@ TEST(Match, SimplePlus) {
   EXPECT_FALSE(matcher.Match("baaaa"));
 }
 
-TEST(Match, SimpleGroup) {
+TYPED_TEST(MatcherTyped, SimpleGroup) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "(ab)+";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_FALSE(matcher.Match(""));
   EXPECT_FALSE(matcher.Match("a"));
@@ -82,11 +121,14 @@ TEST(Match, SimpleGroup) {
   EXPECT_FALSE(matcher.Match("baaaa"));
 }
 
-TEST(Match, CoxAdvGroup) {
+TYPED_TEST(MatcherTyped, CoxAdvGroup) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a(bb)+.*a";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+  M matcher(regex);
 
   EXPECT_FALSE(matcher.Match(""));
   EXPECT_FALSE(matcher.Match("a"));
@@ -105,11 +147,17 @@ TEST(Match, CoxAdvGroup) {
   EXPECT_FALSE(matcher.Match("baaaa"));
 }
 
-TEST(Match, ComplexGroup) {
+TYPED_TEST(MatcherTyped, ComplexGroup) {
+  using R = typename TestFixture::R;
+  using M = typename TestFixture::M;
+
   const char *pattern = "a?(bb)*c?d.*a";
 
-  Regex regex = compile(pattern);
-  Matcher matcher(regex);
+  R regex = Compile<R>(pattern);
+
+  // regex.Dump(std::cout); std::cout << std::endl;
+
+  M matcher(regex);
 
   EXPECT_FALSE(matcher.Match(""));
   EXPECT_FALSE(matcher.Match("a"));
@@ -127,7 +175,9 @@ TEST(Match, ComplexGroup) {
   EXPECT_TRUE(matcher.Match("abbbbbbbbcdea"));
   EXPECT_FALSE(matcher.Match("abababababa"));
   EXPECT_TRUE(matcher.Match("da"));
+  EXPECT_TRUE(matcher.Match("daa"));
   EXPECT_TRUE(matcher.Match("bbbbcddddddddddddddaaaaaaaaaa"));
   EXPECT_TRUE(matcher.Match("abbbbcddddddddddddddaaaaaaaaaa"));
   EXPECT_TRUE(matcher.Match("abbbbbbbbbbbbbbbbcddddddddddddddccca"));
 }
+

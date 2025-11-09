@@ -13,10 +13,9 @@ enum Token : int32_t {
 
   TK_DOT,
 
-  TK_CONCAT,
-  TK_OR,
+  TK_CLOSURES_B,
 
-  TK_STAR,
+  TK_STAR = TK_CLOSURES_B,
   TK_PLUS,
   TK_QUEST,
 
@@ -24,12 +23,23 @@ enum Token : int32_t {
   TK_LAZY_PLUS,
   TK_LAZY_QUEST,
 
-  TK_LPAREN,
+  TK_CLOSURES_E = TK_LAZY_QUEST,
+
   TK_RPAREN,
+  TK_LPAREN,
+
+  TK_REPETABLES = TK_RPAREN,
+
+  TK_CONCAT = TK_LPAREN + 1,
+  TK_OR,
 
   TK_EOF,
 
   TK_ERROR,
+
+  TK_REAL_TOKENS,
+
+  TK_GLUED_GROUP,
 
 };
 
@@ -40,6 +50,7 @@ public:
   using Storage = std::vector<TokenValue>;
   using iterator = Storage::iterator;
   using const_iterator = Storage::const_iterator;
+  using const_reverse_iterator = Storage::const_reverse_iterator;
 
   enum SeqKind {
     RAW,
@@ -68,7 +79,16 @@ public:
   const_iterator begin() const { return tokens.begin(); }
   const_iterator end() const { return tokens.end(); }
 
+  const_reverse_iterator rbegin() const { return tokens.crbegin(); }
+  const_reverse_iterator rend() const { return tokens.crend(); }
+
   void Insert(const_iterator pos, TokenValue v) { tokens.insert(pos, v); }
+  void Erase(const_iterator b, const_iterator e) { tokens.erase(b, e); }
+
+  template <class IT>
+  void Insert(const_iterator pos, IT b, IT e) { tokens.insert(pos, b, e); }
+
+  TokenValue Back() const { return tokens.back(); }
 
   std::size_t Size() const { return tokens.size(); }
 
@@ -84,6 +104,8 @@ class PatternPreprocessor {
   std::size_t idx_;
   bool error_;
 
+  uint32_t glueId_;
+
   void Push(int32_t t) {
     seq.PushToken(t);
     if (t == TK_ERROR)
@@ -94,21 +116,35 @@ class PatternPreprocessor {
   bool Done() const { return error_ || Cur() == '\0'; }
   char Cur() const { return pattern_[idx_]; }
 
+  TokenSequence::const_reverse_iterator FindReBoundBackward() const;
+
+  bool ParseNumber(int32_t& r);
+
   void ProcessChar();
   void ProcessDot();
   void ProcessClosure(char c);
   void ProcessEscaped();
   void ProcessOr();
   void ProcessParen();
+  void ProcessCurves();
 
   bool NeedConcat() const {
     return !Done() && Cur() != ')' && Cur() != '|' && Cur() != '*' &&
-           Cur() != '+' && Cur() != '?';
+           Cur() != '+' && Cur() != '?' && Cur() != '{';
   }
+
+  constexpr static inline bool IsClosure(int32_t t) {
+    return TK_STAR <= t && t <= TK_LAZY_QUEST;
+  }
+
+  inline uint32_t MakeGlueIndex() {
+    return TK_GLUED_GROUP + glueId_++;
+  }
+
 
 public:
   PatternPreprocessor(const char *pattern, TokenSequence &s)
-      : pattern_(pattern), seq(s), idx_(0), error_(false) {}
+      : pattern_(pattern), seq(s), idx_(0), error_(false), glueId_(0) {}
 
   int32_t Process();
 };
@@ -285,12 +321,14 @@ class VmRegex {
   using InsnVector = std::vector<Insn>;
   const InsnVector insns;
   const std::string pattern;
+  const std::size_t groupCount;
 
 public:
-  VmRegex(InsnVector &ins, const char *p) : insns(std::move(ins)), pattern(p) {}
-  VmRegex() {}
+  VmRegex(InsnVector &ins, const char *p, std::size_t gc) : insns(std::move(ins)), pattern(p), groupCount(gc) {}
+  VmRegex() : groupCount(0) {}
 
   std::size_t Size() const { return insns.size(); }
+  std::size_t GroupCount() const { return groupCount; }
 
   const InsnVector &Insns() const { return insns; }
 
@@ -301,6 +339,48 @@ public:
 
 VmRegex compileVmRpn(const char *pattern);
 VmRegex compileVmPre(const char *pattern);
+
+class VmMatcher {
+  const VmRegex& regex;
+
+  struct Capture {
+    int32_t begin, end;
+  };
+
+  static_assert(std::is_trivial_v<Capture>);
+
+  using Captures = std::vector<Capture>;
+
+  struct Thread {
+    Captures captures;
+    uint32_t pc;
+    // uint32_t ptr;
+  };
+
+  Captures captures;
+
+  using ThreadList = std::vector<Thread>;
+
+  ThreadList list1;
+  ThreadList list2;
+
+  ThreadList* nlist;
+  ThreadList* clist;
+
+  void InitMatch();
+
+public:
+  VmMatcher(const VmRegex& re) : regex(re) {
+    list1.reserve(re.Size());
+    list2.reserve(re.Size());
+  }
+
+
+  const Captures& CGroups() const { return captures; }
+
+  bool Match(const char *str);
+
+};
 
 class Matcher {
 protected:

@@ -1,6 +1,196 @@
 
 #include <regex.hpp>
 #include <assert.h>
+#include <limits>
+
+#include <iostream>
+
+// return 'true' if error occured
+bool PatternPreprocessor::ParseNumber(int32_t& r) {
+  assert(std::isdigit(Cur()));
+
+  char tmp[32] = { 0 };
+  int32_t i = 0;
+  while (i < std::size(tmp)) {
+    if (!std::isdigit(Cur())) break;
+    tmp[i++] = Cur();
+    Advance();
+  }
+
+  if (i == std::size(tmp)) {
+    // Too long
+    std::cout << "Too LONG: " << tmp << std::endl;
+    Push(TK_ERROR);
+    return true;
+  }
+  tmp[i] = '\0';
+
+  int32_t n = std::atoi(tmp);
+  if (n > std::numeric_limits<uint8_t>::max()) {
+    // Too big
+    std::cout << "Too BIG: " << n << std::endl;
+    Push(TK_ERROR);
+    return true;
+  }
+
+  r = n;
+  return false;
+}
+
+void PatternPreprocessor::ProcessCurves() {
+  assert(Cur() == '{');
+
+  Advance();
+
+  // re{4} -> re.re.re.re
+  // {4,}  -> re.re.re.re+
+  // {4,6} -> re.re.re.re.re?.re?
+  // {,6}  -> re?.re?.re?.re?.re?.re?
+
+
+  int32_t b = -1, e = -1;
+
+  if (std::isdigit(Cur())) {
+    if (ParseNumber(b)) {
+      return;
+    }
+  }
+
+  bool twoparts = false;
+
+  if (Cur() == ',') {
+    twoparts = true;
+
+    Advance();
+
+    if (std::isdigit(Cur())) {
+      if (ParseNumber(e)) {
+        return;
+      }
+    } else if (Cur() != '}') {
+      std::cout << "Ill formed: {..,XXX} '" << Cur() << "'" << std::endl;
+      Push(TK_ERROR);
+      return;
+    }
+  }
+
+  if (Cur() != '}') {
+    // ill-formed regex
+    std::cout << "Ill formed: missed } " << std::endl;
+    Push(TK_ERROR);
+    return;
+  }
+
+  // consule '}'
+  Advance();
+
+  if (b == -1 && e == -1) {
+    // ill-formed regex
+    std::cout << "Ill formed: { } " << std::endl;
+    Push(TK_ERROR);
+    return;
+  }
+
+  if (b >= 0 && e >= 0 && e < b) {
+    Push(TK_ERROR);
+    std::cout << "Ill formed: " << b << ">" << e << std::endl;
+    return;
+  }
+
+  if (seq.Back() > TK_REPETABLES) {
+    std::cout << "Ill formed: non-repeatable followed by rep: " << seq.Back() << std::endl;
+    // token is unrepetable
+    Push(TK_ERROR);
+    return;
+  }
+
+
+  auto tokenbound = FindReBoundBackward();
+
+  auto reSize = tokenbound - seq.rbegin();
+  auto reStart = seq.rend() - tokenbound;
+
+  auto begin = seq.cbegin() + reStart;
+  auto end = begin + reSize;
+
+  std::vector re(begin, end);
+
+  if (re[0] == TK_LPAREN) {
+    re.insert(re.begin() + 1, MakeGlueIndex());
+  }
+
+  seq.Erase(begin, end);
+
+  bool unbound = twoparts && e < 0;
+  int32_t hards = b >= 0 ? b : 0;
+  int32_t softs = b >= 0 ? e - b : e - 0;
+
+  std::cout << "UNBOUND: " << (unbound ? "TRUE" : "FALSE") << std::endl;
+  std::cout << "HARDS: " << hards << std::endl;
+  std::cout << "softs: " << softs << std::endl;
+
+  while (hards > 0) {
+    seq.Insert(seq.cbegin() + seq.Size(), re.cbegin(), re.cend());
+    --hards;
+    if (hards > 0) {
+      Push(TK_CONCAT);
+    }
+  }
+
+  if (unbound) {
+    assert(softs <= 0);
+    // {b,}
+    Push(TK_PLUS);
+  } else if (e > 0 && b > 0) {
+    Push(TK_CONCAT);
+  }
+
+  while (softs > 0) {
+    seq.Insert(seq.cbegin() + seq.Size(), re.cbegin(), re.cend());
+    --softs;
+    Push(TK_QUEST);
+    if (softs > 0) {
+      Push(TK_CONCAT);
+    }
+  }
+}
+
+TokenSequence::const_reverse_iterator PatternPreprocessor::FindReBoundBackward() const {
+
+  auto it = seq.rbegin();
+  auto ie = seq.rend();
+
+  int32_t tk = *it;
+
+  if (tk < ASCI_CHARACTERS || tk == TK_DOT) {
+    // Single Char
+    return ++it;
+  }
+
+  if (tk == TK_RPAREN) {
+    // parened RE, found open part
+    int32_t cnt = 0;
+
+    while (it != ie) {
+      int32_t tk2 = *it;
+      if (tk2 == TK_RPAREN) {
+        // Assume parens are balanced
+        ++cnt;
+      }
+      if (tk2 == TK_LPAREN) {
+        --cnt;
+        if (cnt == 0) return ++it;
+      }
+      ++it;
+    }
+
+    assert(0 && "Unbalanced parens, WTF?!");
+  }
+
+  assert(0);
+
+  return it;
+}
 
 void PatternPreprocessor::ProcessChar() {
   Push(Cur());
@@ -103,6 +293,9 @@ int32_t PatternPreprocessor::Process() {
     case '\\':
       ProcessEscaped();
       break;
+    case '{':
+      ProcessCurves();
+      break;
     default:
       ProcessChar();
       break;
@@ -134,7 +327,7 @@ void TokenSequence::Dump(std::ostream& os) const {
       case TK_LPAREN: os << "<((>"; break;
       case TK_RPAREN: os << "<))>"; break;
       case TK_EOF: os << "<EOF>"; break;
-      default: assert(0); break;
+      default: os << "<#" << (t - TK_GLUED_GROUP) << ">"; break;
       }
     }
   }
@@ -153,6 +346,9 @@ void RPNTransformer::TransformPrimary() {
 
   if (t == TK_LPAREN) {
     Push(TK_LPAREN);
+    if (*it > TK_REAL_TOKENS) {
+      Push(*it++);
+    }
     TransformBinary(TK_RPAREN);
     assert(*it == TK_RPAREN);
     Push(TK_RPAREN);
@@ -200,6 +396,9 @@ void PrefixTransformer::TransformPrimary() {
 
   if (t == TK_LPAREN) {
     Push(TK_LPAREN);
+    if (*it > TK_REAL_TOKENS) {
+      Push(*it++);
+    }
     TransformBinary(TK_RPAREN);
     assert(*it == TK_RPAREN);
     Push(TK_RPAREN);

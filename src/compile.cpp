@@ -136,6 +136,7 @@ public:
 class BcCompiler {
   std::vector<uint32_t> stack;
   std::vector<Insn>& sequence;
+  std::vector<uint32_t> gluedIds;
   std::stack<uint32_t> groupStack;
   TokenSequence::const_iterator it;
 
@@ -179,6 +180,8 @@ class BcCompiler {
   uint32_t compilePrimary();
 public:
   BcCompiler(std::vector<Insn>& insns) : sequence(insns), gid(0) {}
+
+  std::size_t GroupCount() const { return gid; }
 
   void compileRpn(const TokenSequence &pattern);
   void compilePre(const TokenSequence &pattern);
@@ -228,7 +231,8 @@ void BcCompiler::compileRpn(const TokenSequence& pattern) {
   AddInsn({.opcode = VmOpcode::BC_SAVE, .id = ggid});
   groupStack.push(ggid++);
 
-  for (auto opcode : pattern) {
+  for (auto it = pattern.cbegin(); it != pattern.cend(); ++it) {
+    int32_t opcode = *it;
     bool lazy = false;
     switch (opcode) {
     case TK_CONCAT:
@@ -329,11 +333,25 @@ void BcCompiler::compileRpn(const TokenSequence& pattern) {
     default:
       PushInsn({.opcode = VmOpcode::BC_CHAR, .c = opcode});
       break;
-    case TK_LPAREN:
+    case TK_LPAREN: {
+      int32_t next = *(it + 1);
+      uint32_t g = 0;
       // Pop();
-      PushInsn({.opcode = VmOpcode::BC_SAVE, .id = ggid});
-      groupStack.push(ggid++);
+      if (next > TK_REAL_TOKENS) {
+        uint32_t glueId = next - TK_GLUED_GROUP;
+        ++it;
+        assert(glueId <= gluedIds.size());
+        if (glueId == gluedIds.size()) {
+          gluedIds.push_back(ggid++);
+        }
+        g = gluedIds[glueId];
+      } else {
+        g = ggid++;
+      }
+      PushInsn({.opcode = VmOpcode::BC_SAVE, .id = g});
+      groupStack.push(g);
       break;
+    }
     case TK_RPAREN:
       // Dump("RPAREN", std::cout);
       Pop(); // regex
@@ -467,13 +485,24 @@ uint32_t BcCompiler::compilePrimary() {
   uint32_t pos = Size();
   int32_t t = *it;
   uint32_t l;
-  // uint32_t g = gid;
+  uint32_t g = 0;
 
   switch (t) {
   case TK_LPAREN:
     ++it;
-    AddInsn({.opcode = VmOpcode::BC_SAVE, .id = gid});
-    groupStack.push(gid++);
+    if (*it > TK_REAL_TOKENS) {
+      uint32_t glueId = *it - TK_GLUED_GROUP;
+      ++it;
+      assert(glueId <= gluedIds.size());
+      if (glueId == gluedIds.size()) {
+        gluedIds.push_back(gid++);
+      }
+      g = gluedIds[glueId];
+    } else {
+      g = gid++;
+    }
+    AddInsn({.opcode = VmOpcode::BC_SAVE, .id = g});
+    groupStack.push(g);
     l = compileBinary();
     assert(*it == TK_RPAREN);
     ++it;
@@ -514,7 +543,7 @@ VmRegex compileVmRpn(const char* pattern) {
   BcCompiler compiler(insns);
   compiler.compileRpn(pre);
 
-  return { insns, pattern };
+  return { insns, pattern, compiler.GroupCount() };
 }
 
 VmRegex compileVmPre(const char* pattern) {
@@ -531,7 +560,7 @@ VmRegex compileVmPre(const char* pattern) {
   BcCompiler compiler(insns);
   compiler.compilePre(pre);
 
-  return { insns, pattern };
+  return { insns, pattern, compiler.GroupCount() };
 }
 
 class Compiler {
